@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clarté（クラルテ）｜更新・手続きの期限をひとつに</title>
+<meta name="description" content="免許証・パスポート・車検・保険・マイナンバーカードなどの期限をまとめて、近づいたら知らせる無料のWebアプリ。自分と家族の期限を、ひとつに。">
+<meta name="theme-color" content="#FAFAF8">
+<link rel="icon" href="favicon-32.png" sizes="32x32">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Clarté（クラルテ）｜暮らしに必要なことを、美しく整える。">
+<meta property="og:description" content="自分と家族の期限・手続きを、ひとつに。免許・パスポート・車検・保険・マイナンバーカードの期限が近づいたらお知らせ。">
+<meta property="og:url" content="https://tsukinopoke.github.io/clarte-app/">
+<meta property="og:image" content="https://tsukinopoke.github.io/clarte-app/ogp.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<script>
+/* =====================================================================
+   設定（ここだけ書きかえればOK）
+   ・GOOGLE_CLIENT_ID … Googleログインを使うときに、Google Cloudで作った
+     「OAuth クライアントID」を '' の中に貼ります（手順は README.md）。
+     空のままなら、ログインなしで使えます（データはこの端末だけに保存）。
+   ・APP_URL … 公開したページのURL。カレンダーの予定の説明に入ります。
+   ===================================================================== */
+const CONFIG = {
+  GOOGLE_CLIENT_ID: '',
+  DRIVE_FILE_NAME: 'clarte-data.json',   // Googleドライブに保存するファイルの名前
+  CALENDAR_NAME: 'Clarté 期限',           // Googleカレンダーに作る予定表の名前
+  NOTIFY_TIME: '09:00',                   // カレンダーのお知らせの時刻（あとで設定から変えられます）
+  APP_URL: 'https://tsukinopoke.github.io/clarte-app/'
+};
+</script>
+<style>
+/* Clarté — 陶器の白・ディープネイビー・アーチ。高級ホテルの案内や上質な手帳のような、落ち着いた画面。 */
+:root{color-scheme:light dark;
+--bg:light-dark(#FAFAF8,#11151D);--card:light-dark(#FFFFFF,#192030);--ink:light-dark(#263B59,#E6EBF3);--sub:light-dark(#66758C,#A3AFC2);
+--slate:light-dark(#788CA8,#91A5C2);--silver:light-dark(#C6CCD4,#3A4558);--pale:light-dark(#E9EFF6,#1F2A3D);--line:light-dark(#E4E8ED,#2A3446);
+--amber:#D9A65D;--amberInk:light-dark(#86561A,#F0C68A);--amberBg:light-dark(#FBF2E3,#3A2E1C);
+--acc:light-dark(#263B59,#C9D6EA);--accInk:light-dark(#FFFFFF,#11151D);
+--shadow:0 1px 2px rgb(38 59 89/.05),0 12px 30px -12px rgb(38 59 89/.18);
+--serif:"Cormorant Garamond","Noto Serif","Times New Roman",serif;
+--sans:"Inter","Noto Sans JP","Noto Sans CJK JP","Hiragino Sans",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.65 var(--sans);overflow-x:clip;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:420px;z-index:-1;background:linear-gradient(180deg,var(--pale),transparent);pointer-events:none}
+.wrap{max-width:640px;margin:0 auto;padding:0 18px}
+h1,h2,h3{margin:0;font-weight:500;letter-spacing:.02em}
+button,input,select,textarea{font:inherit;color:inherit;font-size:16px}
+a{color:var(--acc)}
+.btn{min-height:48px;padding:10px 18px;border-radius:14px;border:1px solid var(--silver);background:var(--card);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink);font-weight:500}
+.btn.main{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--sub);text-decoration:underline;text-underline-offset:3px}
+.btn.sm{min-height:44px;padding:6px 14px;font-size:15px;border-radius:12px}
+.btn.danger{color:var(--amberInk);border-color:var(--amber)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+:is(.btn,input,select,textarea,.it,.chip,.pre,summary):focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.en{font-family:"Inter",sans-serif;letter-spacing:.18em;font-size:11px;font-weight:500;color:var(--slate);text-transform:uppercase}
+
+/* ヘッダー */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0 6px;padding-top:calc(16px + env(safe-area-inset-top))}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)}
+.logo svg{width:30px;height:30px;flex:none}
+.logo b{font:600 28px/1 var(--serif);letter-spacing:.04em}
+.logo span{display:block;margin-top:3px}
+.acct{display:flex;gap:6px}
+.iconbtn{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;cursor:pointer;color:var(--ink);position:relative}
+.iconbtn svg{width:21px;height:21px}
+.iconbtn .dot{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--slate);border:2px solid var(--card)}
+.iconbtn .dot.wait{background:var(--amber)}
+.copy{margin:14px 0 18px;font-size:15px;color:var(--sub)}
+
+/* いちばん近い期限（アーチ） */
+.hero{position:relative;margin:8px auto 22px;width:min(100%,360px);aspect-ratio:1/1.1}
+.hero>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.hero .in{position:absolute;inset:30% 8% 7%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2px}
+.hero .lab{font-size:13px;color:var(--sub)}
+.hero h2{font-size:19px;font-weight:700;line-height:1.35;margin-top:2px;overflow-wrap:anywhere}
+.hero .who{font-size:14px;color:var(--sub)}
+.hero .big{font:500 68px/1 var(--serif);margin:4px 0 0;letter-spacing:.01em}
+.hero .big small{font:500 17px/1 var(--sans);margin-left:4px;letter-spacing:0}
+.hero .big.w{color:var(--amberInk)}
+.hero .date{font-size:14px;color:var(--sub);margin-bottom:10px}
+.hero .steps{list-style:none;margin:4px 0 12px;padding:0;text-align:left;font-size:15px;display:grid;gap:6px}
+.hero .steps b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--acc);color:var(--accInk);font:600 13px/1 Inter,sans-serif;margin-right:8px}
+.hero .in .btn{min-height:44px}
+.hero.wel .in{inset:30% 8% 6%}
+.hero .draw{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 1.6s .2s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+/* 数字3つ */
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 20px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;box-shadow:var(--shadow);text-align:left;cursor:pointer;color:var(--ink)}
+.stat b{display:block;font:500 34px/1.05 var(--serif)}
+.stat span{font-size:13px;color:var(--sub)}
+.stat.w b{color:var(--amberInk)}
+
+/* 人の切り替え */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin:0 -2px 10px;scrollbar-width:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:6px 16px 6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:15px;color:var(--ink)}
+.chip i{width:10px;height:10px;border-radius:50%;background:var(--pc,var(--slate))}
+.chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.chip.add{color:var(--sub);border-style:dashed}
+
+/* 見出し */
+.sec{margin:26px 0 10px;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.sec h2{font-size:19px;font-weight:700}
+.sec h2 .en{display:block;margin-bottom:2px}
+.sec select{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:6px 12px;background:var(--card)}
+.note{font-size:14px;color:var(--sub);margin:0 0 10px}
+
+/* 期限の行 */
+.list{display:grid;gap:10px}
+.it{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px 14px 12px 12px;box-shadow:var(--shadow);cursor:pointer;color:var(--ink)}
+.it h3{font-size:16px;font-weight:700;line-height:1.4}
+.it .meta{font-size:13px;color:var(--sub);display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:2px}
+.it .meta i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pc);margin-right:5px;vertical-align:1px}
+.it .acts{display:flex;flex-direction:column;gap:6px}
+.it .acts .btn{min-height:40px;padding:4px 12px;font-size:14px;white-space:nowrap}
+.it.ended{opacity:.7}
+.grp{font-size:13px;color:var(--sub);margin:14px 2px 2px;font-weight:500}
+.none{color:var(--sub);text-align:center;padding:18px 0;font-size:15px}
+@media(max-width:420px){.it{grid-template-columns:52px minmax(0,1fr)}.it .acts{grid-column:1/-1;flex-direction:row}.it .acts .btn{flex:1}}
+
+/* アーチの日数バッジ */
+.badge{position:relative;width:58px;height:62px;display:grid;place-items:center;color:var(--ink)}
+.badge svg{position:absolute;inset:0;width:100%;height:100%}
+.badge span{position:relative;display:flex;flex-direction:column;align-items:center;padding-top:14px;line-height:1}
+.badge b{font:600 22px/1 var(--serif)}
+.badge small{font-size:10px;margin-top:3px;font-weight:500}
+.badge.over,.badge.today{color:#2b1d07}
+.badge.near{color:var(--amberInk)}
+.badge.far{color:var(--sub)}
+@media(max-width:420px){.badge{width:52px;height:56px}}
+
+/* 下のボタン */
+.fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:5;min-height:56px;padding:12px 28px;border-radius:999px;box-shadow:0 10px 30px -8px rgb(38 59 89/.5);font-size:17px}
+
+/* 下のほうのまとまり */
+.box{margin-top:14px;border:1px solid var(--line);border-radius:18px;background:var(--card)}
+.box>summary{list-style:none;padding:16px 18px;cursor:pointer;font-weight:700;min-height:56px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.box>summary::-webkit-details-marker{display:none}
+.box>summary::after{content:"開く";font-size:13px;color:var(--slate);font-weight:500}
+.box[open]>summary::after{content:"たたむ"}
+.box .in{padding:0 18px 18px;font-size:15px}
+.box textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)}
+.msg{min-height:1.5em;font-size:14px;color:var(--slate);margin:8px 0 0}
+.gbox{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:18px;border:1px solid var(--line);background:var(--card);margin-top:26px}
+.gbox .t{flex:1}
+.gbox h3{font-size:16px;font-weight:700}
+.gbox p{margin:2px 0 10px;font-size:14px;color:var(--sub)}
+.gicon{width:22px;height:22px;flex:none}
+.sample .btn{white-space:nowrap;flex:none}.sample{background:var(--pale);border-radius:14px;padding:10px 14px;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+footer{margin:34px 0 20px;text-align:center;font-size:13px;color:var(--sub)}
+footer b{font:600 18px var(--serif);color:var(--ink);letter-spacing:.04em}
+
+/* シート（下から出る画面） */
+dialog.sheet{border:0;padding:0;margin:auto auto 0;width:100%;max-width:640px;max-height:92dvh;border-radius:24px 24px 0 0;background:var(--bg);color:var(--ink);box-shadow:0 -10px 40px rgb(0 0 0/.18)}
+dialog.sheet::backdrop{background:rgb(17 24 38/.42);backdrop-filter:blur(2px)}
+dialog.sheet[open]{animation:up .28s ease}
+@keyframes up{from{transform:translateY(40px);opacity:.4}}
+@media(min-width:700px){dialog.sheet{margin:auto;border-radius:24px;max-height:88dvh}}
+.sh{padding:8px 20px calc(24px + env(safe-area-inset-bottom));overflow:auto;max-height:inherit}
+.shtop{position:sticky;top:0;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0 10px;z-index:2}
+.shtop h2{font-size:19px;font-weight:700}
+.x{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:20px;line-height:1;color:var(--ink)}
+.grab{width:40px;height:4px;border-radius:9px;background:var(--silver);margin:8px auto 0}
+
+/* 候補 */
+.pres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pre{display:flex;align-items:center;gap:10px;min-height:58px;padding:10px 12px;border-radius:16px;border:1px solid var(--line);background:var(--card);cursor:pointer;text-align:left;font-size:14px;font-weight:500;line-height:1.35;color:var(--ink)}
+.pre i{flex:none;width:36px;height:36px;border-radius:12px;background:var(--pale);display:grid;place-items:center;color:var(--ink)}
+.pre i svg{width:20px;height:20px}
+.pre.mine{border-style:dashed}
+.pres h3{grid-column:1/-1;font-size:13px;color:var(--sub);margin:10px 2px 0;font-weight:500}
+
+/* 入力 */
+.f{display:grid;gap:16px}
+.f label,.f .lb{display:grid;gap:6px;font-size:14px;font-weight:700}
+.f .lb>span:first-child,.f label>span:first-child{display:flex;justify-content:space-between;gap:8px}
+.f em{font-style:normal;font-weight:400;color:var(--sub);font-size:13px}
+.f input:not([type=checkbox]):not([type=radio]),.f select,.f textarea{width:100%;min-height:50px;border:1px solid var(--silver);border-radius:12px;padding:10px 14px;background:var(--card);font-weight:400}
+.f textarea{min-height:76px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{position:relative}
+.opt input{position:absolute;opacity:0;inset:0}
+.opt span{display:inline-flex;align-items:center;min-height:42px;padding:6px 14px;border-radius:999px;border:1px solid var(--silver);background:var(--card);font-weight:400;font-size:15px;cursor:pointer}
+.opt input:checked+span{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.opt input:focus-visible+span{outline:3px solid var(--slate);outline-offset:2px}
+.hint{background:var(--pale);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.7}
+.hint b{display:block;font-size:12px;color:var(--slate);letter-spacing:.12em;font-family:Inter,sans-serif;margin-bottom:2px}
+.warn{background:var(--amberBg);color:var(--amberInk);border-radius:12px;padding:10px 14px;font-size:14px}
+.lock{font-size:13px;color:var(--sub);display:flex;gap:6px;align-items:flex-start}
+.lock svg{width:16px;height:16px;flex:none;margin-top:3px}
+
+/* 詳しく見る */
+.dhero{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:center;margin:4px 0 16px}
+.dhero .badge{width:96px;height:102px}
+.dhero .badge b{font-size:36px}
+.dhero .badge small{font-size:12px}
+.dhero .badge span{padding-top:24px}
+.dhero h3{font-size:20px;font-weight:700;line-height:1.4}
+.dhero p{margin:2px 0 0;color:var(--sub);font-size:14px}
+.kv{display:grid;gap:0;border-top:1px solid var(--line);margin:8px 0 16px}
+.kv>div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:15px}
+.kv dt{color:var(--sub);font-size:14px}
+.kv dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.hist{list-style:none;padding:0;margin:0;font-size:14px;color:var(--sub)}
+.hist li{padding:6px 0;border-bottom:1px dashed var(--line)}
+.dates{list-style:none;padding:0;margin:0 0 14px;display:grid;gap:8px}
+.dates li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:15px}
+.dates small{display:block;color:var(--sub);font-size:13px}
+.ppl{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:8px}
+.ppl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.ppl li .sw{grid-column:1/-1;order:3}
+.ppl input[type=text]{min-height:46px}
+.sw{display:flex;gap:6px}
+.sw label{position:relative}
+.sw input{position:absolute;opacity:0}
+.sw span{display:block;width:30px;height:30px;border-radius:50%;background:var(--c);border:3px solid transparent;cursor:pointer}
+.sw input:checked+span{border-color:var(--ink)}
+
+/* 完了の印 */
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;z-index:50;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-size:15px;max-width:min(92vw,520px);transition:.25s;pointer-events:none;text-align:center}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.seal{position:fixed;inset:0;display:grid;place-items:center;z-index:60;pointer-events:none;background:rgb(250 250 248/.55);animation:fadeout 1.9s ease forwards}
+.seal svg{width:180px;height:190px}
+.seal .a{stroke-dasharray:440;stroke-dashoffset:440;animation:draw .9s ease forwards}
+.seal .c{stroke-dasharray:80;stroke-dashoffset:80;animation:draw .45s .75s ease forwards}
+.seal p{position:absolute;margin-top:250px;font:600 26px var(--serif);letter-spacing:.06em;color:var(--ink)}
+@keyframes fadeout{0%,70%{opacity:1}100%{opacity:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="logo" href="#" data-act="home" aria-label="Clarté ホーム">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path id="archMark" fill="currentColor" d="M46.6 2.3Q50 -.2 53.4 2.3L94 31Q100 35.5 100 44V96Q100 99.5 96.5 99.5H76.5Q73 99.5 73 96V53Q73 48.5 69.2 45.5L53 34.6Q50 32.6 47 34.6L30.8 45.5Q27 48.5 27 53V96Q27 99.5 23.5 99.5H3.5Q0 99.5 0 96V44Q0 35.5 6 31Z"/></svg>
+      <div><b>Clarté</b><span class="en">Life Management</span></div>
+    </a>
+    <div class="acct">
+      <button class="iconbtn" type="button" data-act="google" id="gBtn" aria-label="Googleとつなぐ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 18a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 9a4 4 0 0 1-.5 8H7z"/></svg><i class="dot" id="gDot" hidden></i></button>
+      <button class="iconbtn" type="button" data-act="settings" aria-label="設定・家族"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.4-.2 4.1 1.4 4.6 4.3"/></svg></button>
+    </div>
+  </header>
+  <p class="copy">暮らしに必要なことを、美しく整える。</p>
+
+  <div class="sample" id="sampleBar" hidden><span>いま入っているのはサンプルです。</span><button class="btn sm" type="button" data-act="clearSample">サンプルを消す</button></div>
+  <section class="hero" id="hero" aria-live="polite"></section>
+  <div class="stats" id="stats"></div>
+  <div class="chips" id="chips" role="toolbar" aria-label="だれの期限を見るか"></div>
+
+  <section id="soonSec">
+    <div class="sec"><h2><span class="en">Coming up</span>そろそろの期限</h2></div>
+    <p class="note">お知らせの時期に入ったものと、期限が過ぎたものです。</p>
+    <div class="list" id="soon"></div>
+  </section>
+
+  <section id="allSec">
+    <div class="sec"><h2><span class="en">All</span>すべての期限</h2>
+      <select id="sort" aria-label="並び順"><option value="due">期限が近い順</option><option value="person">人ごと</option><option value="type">種類ごと</option></select></div>
+    <div class="list" id="all"></div>
+    <details class="box" id="endedBox" hidden><summary>もう更新しないもの <span id="endedCnt"></span></summary><div class="in"><div class="list" id="ended"></div></div></details>
+  </section>
+
+  <div class="gbox" id="gbox"></div>
+
+  <details class="box">
+    <summary>バックアップ・引っ越し</summary>
+    <div class="in">
+      <p>ログインしないときは、データはこの端末（このブラウザ）の中だけにあります。機種変更や、ほかの端末で使うときは、ここでコピーして移してください。</p>
+      <div class="row"><button class="btn main" type="button" data-act="copy">データをコピー</button><button class="btn" type="button" data-act="download">ファイルで保存</button></div>
+      <p style="margin:18px 0 6px">受け取ったデータを貼り付け：</p>
+      <textarea id="pasteBox" placeholder="ここに貼り付け" aria-label="データの貼り付け"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn" type="button" data-act="merge">取り込む（今のデータは残す）</button><label class="btn">ファイルから<input type="file" id="fileIn" accept=".json,application/json,text/plain" hidden></label></div>
+      <p class="msg" id="bmsg" role="status"></p>
+    </div>
+  </details>
+
+  <details class="box" id="about">
+    <summary>使い方・安全について</summary>
+    <div class="in">
+      <p><b>使い方</b><br>① 下の「＋ 期限を登録」から、候補を選びます。<br>② 期限の日と、何日前に知らせるかを入れます。<br>③ 近づくと「そろそろの期限」に出ます。カレンダーに入れておくと、スマホに通知が届きます。<br>④ 手続きが済んだら「手続きした」。次の期限が自動で入ります。</p>
+      <p><b>番号は入れません</b><br>免許証番号・マイナンバー・パスポート番号・カード番号などは、入れる欄がありません。メモに長い番号を書くと、保存できないようにしています。</p>
+      <p><b>データの置き場所</b><br>ログインしないときは、この端末の中だけ。Googleでログインしたときは、あなたのGoogleドライブの中だけ（ファイル名：clarte-data.json）。作った人のサーバーには送りません。<a href="privacy.html">プライバシーポリシー</a></p>
+      <p><b>期限の目安について</b><br>候補に出る周期や説明は目安です。実際の期限は、カードや書類、届いたお知らせで確かめてください。</p>
+    </div>
+  </details>
+
+  <footer><b>Clarté</b><br>A clearer way to manage life.<br>made by TSUKINO LAB</footer>
+</div>
+
+<button class="btn main fab" type="button" data-act="add">＋ 期限を登録</button>
+<dialog class="sheet" id="sheet" aria-labelledby="shT"><div class="sh" id="shIn"></div></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* =====================================================================
+   よくある期限の候補
+   years … 何年ごとか / from … 次の期限を「前の期限」から数えるか（due）
+   「手続きした日」から数えるか（done） / notify … 何日前に知らせるか
+   ===================================================================== */
+const PRESETS = [
+  {key:'license',name:'運転免許証',ic:'car2',m:60,mOpts:[36,60],from:'due',notify:[60,30,7],
+   place:'運転免許試験場・警察署（地域によって違います）',bring:'今の運転免許証、更新のお知らせ（はがき）、メガネ（必要な人）',
+   hint:'期限は「誕生日の1か月後」の日です。更新できるのは誕生日の1か月前から期限の日まで。次の期限は3年後か5年後なので、新しい免許証で確かめてください。'},
+  {key:'passport',name:'パスポート',ic:'passport',m:120,mOpts:[60,120],from:'done',notify:[365,180,60],
+   place:'パスポートセンター（住んでいる都道府県）',bring:'今のパスポート、申請書、顔写真',
+   hint:'残りが1年を切ると更新できます。行き先の国によっては「残りが6か月以上」などの決まりがあるので、旅行の前は早めに。新しいパスポートの期限は、手続きした日から数えます。'},
+  {key:'shaken',name:'車検',ic:'car',m:24,mOpts:[24,36],from:'due',notify:[90,60,30],
+   place:'ディーラー・整備工場・車検の専門店',bring:'車検証、自賠責保険の証明書',
+   hint:'2025年4月から、期限の2か月前から受けても期限は短くなりません。新車の初回は3年、その後は2年ごと。自賠責保険も一緒に更新します。'},
+  {key:'carins',name:'自動車保険',ic:'shield',m:12,from:'due',notify:[60,30,14],
+   place:'保険会社・代理店（Webで手続きできることが多い）',bring:'今の保険証券、車検証',
+   hint:'満期の1〜2か月前に案内が届くことが多いです。補償を見直すならこのタイミングで。'},
+  {key:'fireins',name:'火災保険',ic:'home',m:60,mOpts:[12,24,36,60],from:'due',notify:[90,30],
+   place:'保険会社・代理店・不動産会社',bring:'今の保険証券',
+   hint:'1回の契約は最長5年です。賃貸なら、部屋の契約更新のときに一緒に更新することが多いです。'},
+  {key:'mycard',name:'マイナンバーカード（カード本体）',ic:'idcard',m:120,mOpts:[60,120],from:'done',notify:[90,60,30],
+   place:'市区町村の窓口',bring:'今のマイナンバーカード、有効期限のお知らせ（届いていれば）',
+   hint:'期限は発行から10回目の誕生日（18歳未満は5回目）。更新は期限の3か月前からできます。電子証明書とは期限が別なので、両方登録しておくと安心です。'},
+  {key:'mycert',name:'マイナンバーカード（電子証明書）',ic:'chip',m:60,from:'done',notify:[90,60,30],
+   place:'市区町村の窓口',bring:'マイナンバーカード、暗証番号（覚えておく）',
+   hint:'期限は発行から5回目の誕生日。切れると、コンビニでの証明書の発行やマイナポータルのログインが使えなくなります。更新は期限の3か月前から。'},
+  {key:'inspect',name:'クルマの12か月点検',ic:'wrench',m:12,from:'due',notify:[30,7],place:'ディーラー・整備工場',bring:'',hint:'車検のない年の点検です。'},
+  {key:'rent',name:'賃貸の契約更新',ic:'key',m:24,from:'due',notify:[120,60,30],place:'管理会社・不動産会社',bring:'',
+   hint:'更新の案内は1〜3か月前に届くことが多いです。引っ越すなら、解約の連絡の締め切りにも気をつけて。'},
+  {key:'alarm',name:'火災警報器の交換',ic:'bell',m:120,from:'done',notify:[60],place:'',bring:'',hint:'交換の目安は10年です。本体に書いてある製造年を確かめてください。'},
+  {key:'rabies',name:'犬の狂犬病予防注射',ic:'paw',m:12,from:'due',notify:[30,7],place:'動物病院・集合注射の会場',bring:'注射のお知らせ（はがき）',hint:'毎年4〜6月が注射の時期です。'},
+  {key:'card',name:'クレジットカードの期限',ic:'card',m:60,from:'due',notify:[60,30],place:'',bring:'',
+   hint:'カード番号やセキュリティコードは入れないでください。期限は「月の末日」で入れておけば十分です。'},
+  {key:'qual',name:'資格の更新・講習',ic:'badge',m:36,from:'due',notify:[90,30],place:'',bring:'',hint:'資格によって周期が違います。合格証や登録証で確かめてください。'},
+  {key:'subsc',name:'契約・サブスクの更新',ic:'repeat',m:12,from:'due',notify:[14,3],place:'',bring:'',hint:'自動で更新されるものは、やめるなら更新日の前に手続きを。'},
+  {key:'checkup',name:'健康診断・検診',ic:'heart',m:12,from:'due',notify:[30,7],place:'',bring:'保険証またはマイナ保険証',hint:''}
+];
+const GROUPS=[['身分証・カード',['license','passport','mycard','mycert','card']],['クルマ',['shaken','carins','inspect']],['住まい',['fireins','rent','alarm']],['そのほか',['rabies','qual','subsc','checkup']]];
+const NOTIFY=[[365,'1年前'],[180,'半年前'],[90,'3か月前'],[60,'2か月前'],[30,'1か月前'],[14,'2週間前'],[7,'1週間前'],[3,'3日前'],[1,'前日'],[0,'当日']];
+const CYCLES=[[0,'くり返さない'],[1,'毎月'],[3,'3か月ごと'],[6,'半年ごと'],[12,'1年ごと'],[24,'2年ごと'],[36,'3年ごと'],[48,'4年ごと'],[60,'5年ごと'],[120,'10年ごと']];
+const COLORS=['#263B59','#788CA8','#B07F3A','#6E8B74','#8C6A86','#4F7FA8'];
+const IC={
+ car:'<path d="M4 15.5V12l2-5h12l2 5v3.5"/><path d="M3 15.5h18v3H3z"/><circle cx="7.5" cy="15.5" r="1"/><circle cx="16.5" cy="15.5" r="1"/>',
+ car2:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="11" r="2.3"/><path d="M5.5 16c.6-1.6 1.6-2.3 3-2.3s2.4.7 3 2.3M14 9.5h4M14 12.5h4"/>',
+ passport:'<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3.2"/><path d="M8.8 10h6.4M12 6.8c-1 1-1.4 2-1.4 3.2s.4 2.2 1.4 3.2c1-1 1.4-2 1.4-3.2s-.4-2.2-1.4-3.2M9 17h6"/>',
+ shield:'<path d="M12 3l7 3v5.5c0 4.2-2.9 7.6-7 9.5-4.1-1.9-7-5.3-7-9.5V6z"/><path d="M9 12l2 2 4-4"/>',
+ home:'<path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M12 12.5c1.5 1.4 2 2.4 2 3.4a2 2 0 0 1-4 0c0-1 .5-2 2-3.4z"/>',
+ idcard:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="11" r="2.3"/><path d="M5.5 16c.6-1.6 1.6-2.3 3-2.3s2.4.7 3 2.3M14 10h4M14 13h3"/>',
+ chip:'<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
+ wrench:'<path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/>',
+ key:'<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/>',
+ bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+ paw:'<circle cx="7" cy="10" r="1.8"/><circle cx="17" cy="10" r="1.8"/><circle cx="10" cy="6.5" r="1.8"/><circle cx="14" cy="6.5" r="1.8"/><path d="M12 12c-3 0-5 3-5 5.2 0 1.4 1.2 2.3 2.6 2 1-.2 1.6-.6 2.4-.6s1.4.4 2.4.6c1.4.3 2.6-.6 2.6-2C17 15 15 12 12 12z"/>',
+ card:'<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
+ badge:'<circle cx="12" cy="9" r="5"/><path d="M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5"/>',
+ repeat:'<path d="M4 11V9a3 3 0 0 1 3-3h12l-3-3M20 13v2a3 3 0 0 1-3 3H5l3 3"/>',
+ heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M8 12h2l1-2 2 4 1-2h2"/>',
+ star:'<path d="M12 4l2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8l-4.6 2.5.9-5.2-3.8-3.6 5.2-.7z"/>',
+ lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
+};
+const svgI=(k,w=1.6)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]||IC.star}</svg>`;
+const ARCH='M46.6 2.3Q50 -.2 53.4 2.3L94 31Q100 35.5 100 44V96Q100 99.5 96.5 99.5H3.5Q0 99.5 0 96V44Q0 35.5 6 31Z';
+
+/* ===== 日付の道具 ===== */
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d)};
+const today=()=>iso(new Date());
+const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
+const addMonths=(s,n)=>{const d=parse(s),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(day,last));return iso(d)};
+const daysTo=s=>Math.round((parse(s)-parse(today()))/864e5);
+const W='日月火水木金土';
+const fmt=s=>{if(!s)return '';const d=parse(s);return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日（${W[d.getDay()]}）`};
+const nlabel=n=>(NOTIFY.find(x=>x[0]===n)||[n,n+'日前'])[1];
+const clabel=m=>(CYCLES.find(x=>x[0]===m)||[m,(m%12?m+'か月':m/12+'年')+'ごと'])[1];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>{try{const x=new URL(u);return /^https?:$/.test(x.protocol)?x.href:''}catch(e){return ''}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const $=s=>document.querySelector(s);
+
+/* ===== 保存（この端末） =====
+   データの形：{v, people:[{id,name,color,updatedAt}], items:[{id,personId,preset,title,ic,due,cycle,from,notify,place,bring,url,memo,history,cal,ended,updatedAt}], meta:{calendarId}}
+   消したものは {id, deleted:true, updatedAt} として残し、Googleドライブと合わせるときに使います。 */
+const KEY='clarte-v1',SKEY='clarte-settings';
+const blank=()=>({v:1,people:[],items:[],meta:{}});
+let data=(()=>{try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.items))return {...blank(),...d}}catch(e){}return blank()})();
+let set=(()=>{const s={person:'all',sort:'due',theme:'auto',notifyTime:CONFIG.NOTIFY_TIME,seen:false};try{Object.assign(s,JSON.parse(localStorage.getItem(SKEY)||'{}'))}catch(e){}return s})();
+function saveSet(){try{localStorage.setItem(SKEY,JSON.stringify(set))}catch(e){}}
+function persist(){data.meta.updatedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){toast('この端末に保存できませんでした。空き容量を確かめてください。')}Cloud.queueSave()}
+const people=()=>data.people.filter(p=>!p.deleted);
+const items=()=>data.items.filter(i=>!i.deleted);
+const person=id=>people().find(p=>p.id===id)||{name:'（だれか）',color:'#C6CCD4'};
+const touch=o=>{o.updatedAt=Date.now();return o};
+function upsert(list,obj){const k=data[list].findIndex(x=>x.id===obj.id);touch(obj);if(k<0)data[list].push(obj);else data[list][k]=obj}
+function remove(list,id){const k=data[list].findIndex(x=>x.id===id);if(k>=0)data[list][k]=touch({id,deleted:true})}
+function ensureMe(){if(!people().length)upsert('people',{id:uid(),name:'わたし',color:COLORS[0]});return people()[0]}
+
+/* ===== 期限の状態 ===== */
+function stat(i){
+  if(i.ended)return {lv:'end',d:null};
+  const d=daysTo(i.due),maxN=Math.max(0,...(i.notify||[]));
+  const lv=d<0?'over':d===0?'today':d<=30?'near':d<=maxN?'soon':'far';
+  return {d,lv,maxN};
+}
+const isSoon=s=>['over','today','near','soon'].includes(s.lv);
+function dayParts(s){
+  if(s.lv==='end')return ['—','おやすみ'];
+  if(s.lv==='over')return [String(-s.d),'日すぎ'];
+  if(s.lv==='today')return ['今日','が期限'];
+  if(s.d<=99)return [String(s.d),'日'];
+  if(s.d<730)return [String(Math.round(s.d/30.44)),'か月'];
+  return [(s.d/365.25).toFixed(1).replace(/\.0$/,''),'年'];
+}
+function dayText(s){const [a,b]=dayParts(s);return s.lv==='over'?`期限から${a}日すぎています`:s.lv==='today'?'今日が期限です':s.lv==='end'?'更新しない':`あと${a}${b}`}
+function badge(s,cls=''){
+  const [a,b]=dayParts(s);
+  const fill={over:'var(--amber)',today:'var(--amber)',near:'var(--amberBg)',soon:'var(--pale)',far:'transparent',end:'transparent'}[s.lv];
+  const stroke={over:'var(--amber)',today:'var(--amber)',near:'var(--amber)',soon:'var(--slate)',far:'var(--silver)',end:'var(--silver)'}[s.lv];
+  return `<div class="badge ${s.lv} ${cls}" aria-hidden="true"><svg viewBox="-2 -2 104 104" preserveAspectRatio="none"><path d="${ARCH}" fill="${fill}" stroke="${stroke}" stroke-width="2.4" vector-effect="non-scaling-stroke"/></svg><span><b>${esc(a)}</b><small>${esc(b)}</small></span></div>`;
+}
+const visible=()=>items().filter(i=>set.person==='all'||i.personId===set.person);
+
+/* ===== 画面を描く ===== */
+function render(){
+  if(set.person!=='all'&&!people().some(p=>p.id===set.person))set.person='all';
+  document.documentElement.dataset.theme=set.theme==='auto'?'':set.theme;
+  const all=visible(),act=all.filter(i=>!i.ended).sort((a,b)=>a.due.localeCompare(b.due));
+  $('#sampleBar').hidden=!items().some(i=>i.sample);
+  // アーチ：いちばん近い期限
+  const h=$('#hero');
+  if(!items().length){
+    h.className='hero wel';
+    h.innerHTML=`<svg viewBox="-2 -2 104 104" aria-hidden="true"><path d="${ARCH}" fill="var(--card)" stroke="var(--silver)" stroke-width=".8"/><path class="draw" d="${ARCH}" fill="none" stroke="var(--ink)" stroke-width=".9"/></svg>
+    <div class="in"><span class="en">Welcome</span><h2>期限を、ひとつに。</h2>
+    <ol class="steps"><li><b>1</b>候補から選ぶ</li><li><b>2</b>期限の日を入れる</li><li><b>3</b>近づいたらお知らせ</li></ol>
+    <button class="btn main" type="button" data-act="add">最初の期限を登録</button><button class="btn ghost" type="button" data-act="sample">サンプルで試す</button></div>`;
+  }else if(!act.length){
+    h.className='hero';
+    h.innerHTML=`<svg viewBox="-2 -2 104 104" aria-hidden="true"><path d="${ARCH}" fill="var(--card)" stroke="var(--silver)" stroke-width=".8"/></svg><div class="in"><span class="lab">この人の期限は</span><h2>まだありません</h2><button class="btn main" type="button" data-act="add" style="margin-top:12px">期限を登録</button></div>`;
+  }else{
+    const i=act[0],s=stat(i),[a,b]=dayParts(s),w=['over','today','near'].includes(s.lv);
+    h.className='hero';
+    h.innerHTML=`<svg viewBox="-2 -2 104 104" aria-hidden="true"><defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--card)"/><stop offset="1" stop-color="${w?'var(--amberBg)':'var(--pale)'}"/></linearGradient></defs><path d="${ARCH}" fill="url(#hg)" stroke="${w?'var(--amber)':'var(--silver)'}" stroke-width=".8"/></svg>
+    <div class="in"><span class="lab">いちばん近い期限</span><h2>${esc(i.title)}</h2><span class="who">${esc(person(i.personId).name)}</span>
+    <p class="big ${w?'w':''}" aria-label="${esc(dayText(s))}">${s.lv==='over'||s.lv==='today'?`<small style="font-size:22px">${esc(dayText(s))}</small>`:`<small style="margin:0 4px 0 0">あと</small>${esc(a)}<small>${esc(b)}</small>`}</p>
+    <span class="date">${fmt(i.due)}</span><button class="btn sm" type="button" data-act="open" data-id="${i.id}">詳しく見る</button></div>`;
+  }
+  // 数字
+  const st=act.map(stat);
+  const over=st.filter(s=>s.lv==='over').length,in30=st.filter(s=>s.d>=0&&s.d<=30).length;
+  $('#stats').innerHTML=`<button class="stat ${over?'w':''}" type="button" data-act="jump" data-to="soonSec"><b>${over}</b><span>期限切れ</span></button><button class="stat ${in30?'w':''}" type="button" data-act="jump" data-to="soonSec"><b>${in30}</b><span>30日以内</span></button><button class="stat" type="button" data-act="jump" data-to="allSec"><b>${act.length}</b><span>登録数</span></button>`;
+  $('#stats').hidden=!items().length;
+  // 人
+  const ps=people();
+  $('#chips').hidden=!items().length;
+  $('#chips').innerHTML=`<button class="chip" type="button" data-act="person" data-id="all" aria-pressed="${set.person==='all'}">みんな</button>`+ps.map(p=>`<button class="chip" type="button" data-act="person" data-id="${p.id}" aria-pressed="${set.person===p.id}" style="--pc:${p.color}"><i></i>${esc(p.name)}</button>`).join('')+`<button class="chip add" type="button" data-act="settings">＋ 家族を追加</button>`;
+  // そろそろ
+  const soon=act.filter(i=>isSoon(stat(i)));
+  $('#soonSec').hidden=!items().length;
+  $('#soon').innerHTML=soon.length?soon.map(i=>row(i,true)).join(''):'<p class="none">いま急ぐものはありません。</p>';
+  // すべて
+  $('#allSec').hidden=!items().length;
+  $('#sort').value=set.sort;
+  let html='';
+  if(set.sort==='due')html=act.map(i=>row(i)).join('');
+  else{
+    const key=set.sort==='person'?(i=>i.personId):(i=>i.preset||'custom');
+    const name=set.sort==='person'?(k=>person(k).name):(k=>(PRESETS.find(p=>p.key===k)||{name:'自分で作った項目'}).name);
+    const order=set.sort==='person'?ps.map(p=>p.id):[...PRESETS.map(p=>p.key),'custom'];
+    const g={};act.forEach(i=>(g[key(i)]=g[key(i)]||[]).push(i));
+    html=Object.keys(g).sort((a,b)=>order.indexOf(a)-order.indexOf(b)).map(k=>`<p class="grp">${esc(name(k))}</p>`+g[k].map(i=>row(i)).join('')).join('');
+  }
+  $('#all').innerHTML=html||'<p class="none">登録した期限がここに並びます。</p>';
+  const ended=all.filter(i=>i.ended);
+  $('#endedBox').hidden=!ended.length;$('#endedCnt').textContent=`（${ended.length}）`;
+  $('#ended').innerHTML=ended.map(i=>row(i)).join('');
+  renderCloud();
+}
+function row(i,soon){
+  const s=stat(i),p=person(i.personId);
+  const stale=i.cal&&i.cal.due!==i.due?'<span>カレンダーが古いまま</span>':'';
+  return `<div class="it ${i.ended?'ended':''}" role="button" tabindex="0" data-act="open" data-id="${i.id}" aria-label="${esc(i.title)}、${esc(p.name)}、${esc(dayText(s))}">
+    ${badge(s)}<div><h3>${esc(i.title)}</h3><div class="meta"><span><i style="--pc:${p.color}"></i>${esc(p.name)}</span><span>${fmt(i.due)}</span>${i.cal&&!stale?'<span>カレンダー登録済み</span>':''}${stale}</div></div>
+    ${soon?`<div class="acts"><button class="btn sm main" type="button" data-act="done" data-id="${i.id}">手続きした</button><button class="btn sm" type="button" data-act="cal" data-id="${i.id}">${i.cal?'カレンダー':'予定に入れる'}</button></div>`:'<span></span>'}
+  </div>`;
+}
+
+/* ===== シート（下から出る画面） ===== */
+const sheet=$('#sheet');
+function open(title,body,after){
+  $('#shIn').innerHTML=`<div class="grab"></div><div class="shtop"><h2 id="shT">${title}</h2><button class="x" type="button" data-act="close" aria-label="閉じる">×</button></div>${body}`;
+  if(!sheet.open)sheet.showModal();
+  $('#shIn').scrollTop=0;after&&after();
+}
+function close(){if(sheet.open)sheet.close()}
+sheet.addEventListener('click',e=>{if(e.target===sheet)close()});
+
+/* 登録：候補を選ぶ */
+function pickPreset(){
+  const used=new Set(items().filter(i=>!i.ended).map(i=>i.preset));
+  const btn=p=>`<button class="pre" type="button" data-act="preset" data-key="${p.key}"><i>${svgI(p.ic)}</i>${esc(p.name)}</button>`;
+  open('何の期限を登録する？',`<div class="pres">${GROUPS.map(([g,ks])=>`<h3>${g}</h3>`+ks.map(k=>btn(PRESETS.find(p=>p.key===k))).join('')).join('')}
+    <h3>ないとき</h3><button class="pre mine" type="button" data-act="preset" data-key="custom"><i>${svgI('star')}</i>自分で作る</button></div>
+    <p class="lock" style="margin-top:16px">${svgI('lock')}番号（免許証番号・マイナンバーなど）は入れない作りです。期限の日だけで使えます。</p>`);
+}
+/* 登録・編集のフォーム */
+function form(src){
+  const isNew=!src.id;
+  const pr=PRESETS.find(p=>p.key===src.preset);
+  const e={personId:set.person!=='all'?set.person:(people()[0]||{}).id,cycle:pr?pr.m:12,from:pr?pr.from:'due',notify:pr?pr.notify:[30,7],title:pr?pr.name:'',place:pr?pr.place:'',bring:pr?pr.bring:'',url:'',memo:'',due:'',...src};
+  const ps=people();
+  const cyc=[...CYCLES];if(!cyc.some(c=>c[0]===e.cycle))cyc.push([e.cycle,clabel(e.cycle)]);
+  open(isNew?'期限を登録':'期限を直す',`<form class="f" id="fm" novalidate>
+    ${pr&&pr.hint?`<div class="hint"><b>MEMO</b>${esc(pr.hint)}</div>`:''}
+    <div class="lb"><span>だれの期限？</span><div class="opts" id="who">${ps.map(p=>`<label class="opt"><input type="radio" name="person" value="${p.id}" ${p.id===e.personId?'checked':''}><span>${esc(p.name)}</span></label>`).join('')}<label class="opt"><input type="radio" name="person" value="__new" ${ps.length?'':'checked'}><span>＋ 新しい人</span></label></div>
+      <input type="text" name="newPerson" placeholder="名前（例：わたし、母、パートナー）" ${ps.length?'hidden':''} value="${ps.length?'':'わたし'}" aria-label="新しい人の名前"></div>
+    <label><span>名前</span><input name="title" required value="${esc(e.title)}" placeholder="例：パスポート"></label>
+    <label><span>期限の日 <em>カードや書類に書いてある日</em></span><input type="date" name="due" required value="${esc(e.due)}"></label>
+    <div class="lb"><span>何日前に知らせる？ <em>いくつでも</em></span><div class="opts">${NOTIFY.map(([n,l])=>`<label class="opt"><input type="checkbox" name="notify" value="${n}" ${e.notify.includes(n)?'checked':''}><span>${l}</span></label>`).join('')}</div></div>
+    <label><span>くり返し</span><select name="cycle">${cyc.map(([m,l])=>`<option value="${m}" ${m===e.cycle?'selected':''}>${l}</option>`).join('')}</select></label>
+    <div class="lb" id="fromBox"><span>次の期限の数え方</span><div class="opts"><label class="opt"><input type="radio" name="from" value="due" ${e.from!=='done'?'checked':''}><span>前の期限から</span></label><label class="opt"><input type="radio" name="from" value="done" ${e.from==='done'?'checked':''}><span>手続きした日から</span></label></div><em>車検や保険は「前の期限から」、カードの作り直しは「手続きした日から」が多いです。</em></div>
+    <label><span>手続きの場所</span><input name="place" value="${esc(e.place)}" placeholder="例：パスポートセンター"></label>
+    <label><span>持ち物</span><textarea name="bring" placeholder="例：今のパスポート、写真">${esc(e.bring)}</textarea></label>
+    <label><span>URL <em>予約ページや案内</em></span><input type="url" name="url" inputmode="url" value="${esc(e.url)}" placeholder="https://"></label>
+    <label><span>メモ</span><textarea name="memo" placeholder="例：写真は駅前で撮れる">${esc(e.memo)}</textarea></label>
+    <p class="lock">${svgI('lock')}免許証番号・マイナンバー・カード番号などは書かないでください。長い番号が入っていると保存できません。</p>
+    <div class="warn" id="fwarn" role="alert" hidden></div>
+    <div class="row"><button class="btn main" type="submit" style="flex:1">${isNew?'登録する':'保存する'}</button>${isNew?'':`<button class="btn danger" type="button" data-act="del" data-id="${e.id}">削除</button>`}</div>
+  </form>`,()=>{
+    const f=$('#fm');
+    const syncFrom=()=>{$('#fromBox').hidden=f.cycle.value==='0'};syncFrom();f.cycle.onchange=syncFrom;
+    f.querySelectorAll('[name=person]').forEach(r=>r.onchange=()=>{f.newPerson.hidden=f.person.value!=='__new';if(!f.newPerson.hidden)f.newPerson.focus()});
+    f.onsubmit=ev=>{ev.preventDefault();saveForm(f,e,isNew)};
+  });
+}
+const NUMRE=/\d{9,}/;
+function hasIdNumber(s){const t=String(s||'').replace(/[０-９Ａ-Ｚａ-ｚ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[\s\u3000]/g,'');return NUMRE.test(t)||/[A-Za-z]{2}\d{7}(?!\d)/.test(t)}
+function saveForm(f,e,isNew){
+  const w=$('#fwarn');w.hidden=true;
+  const v=n=>f[n].value.trim();
+  const say=t=>{w.textContent=t;w.hidden=false;w.scrollIntoView({block:'center',behavior:'smooth'})};
+  if(!v('title'))return say('名前を入れてください。');
+  if(!v('due'))return say('期限の日を入れてください。');
+  if(['title','place','bring','memo'].some(n=>hasIdNumber(f[n].value)))return say('番号のような長い数字が入っています。安全のため、免許証番号・マイナンバー・カード番号などは消してから保存してください（電話番号は「-」で区切ればOK）。');
+  let pid=f.person.value;
+  if(pid==='__new'||!pid){const nm=v('newPerson');if(!nm)return say('新しい人の名前を入れてください。');const p={id:uid(),name:nm,color:COLORS[people().length%COLORS.length]};upsert('people',p);pid=p.id}
+  const url=v('url');if(url&&!safeUrl(url))return say('URLは https:// から始まる形で入れてください。');
+  const it={...e,personId:pid,title:v('title'),due:v('due'),cycle:+f.cycle.value,from:f.from.value,notify:[...f.querySelectorAll('[name=notify]:checked')].map(x=>+x.value).sort((a,b)=>b-a),place:v('place'),bring:v('bring'),url,memo:v('memo')};
+  if(isNew){it.id=uid();it.history=[];const pr=PRESETS.find(p=>p.key===e.preset);it.ic=pr?pr.ic:'star'}
+  delete it.sample;
+  upsert('items',it);persist();close();render();
+  toast(isNew?`「${it.title}」を登録しました`:'保存しました');
+  if(it.cal&&it.cal.due!==it.due&&Cloud.has(Cloud.CAL))Cloud.calRegister(it).catch(()=>{});
+}
+
+/* 詳しく見る */
+function detail(id){
+  const i=items().find(x=>x.id===id);if(!i)return;
+  const s=stat(i),p=person(i.personId),u=safeUrl(i.url);
+  const kv=(k,v)=>v?`<div><dt>${k}</dt><dd>${v}</dd></div>`:'';
+  open('期限のくわしいこと',`<div class="dhero">${badge(s)}<div><h3>${esc(i.title)}</h3><p>${esc(p.name)}・${fmt(i.due)}</p><p style="color:${['over','today','near'].includes(s.lv)?'var(--amberInk)':'var(--sub)'};font-weight:700">${esc(dayText(s))}</p></div></div>
+    ${i.ended?`<p class="note">この期限は「もう更新しない」にしています。</p><div class="row" style="margin-bottom:14px"><button class="btn main" type="button" data-act="unend" data-id="${i.id}">また更新する</button></div>`:
+    `<div class="row" style="margin-bottom:16px"><button class="btn main" type="button" data-act="done" data-id="${i.id}" style="flex:1">手続きした</button><button class="btn" type="button" data-act="cal" data-id="${i.id}" style="flex:1">カレンダー</button></div>`}
+    <dl class="kv">${kv('くり返し',esc(clabel(i.cycle||0))+(i.cycle?`（${i.from==='done'?'手続きした日から':'前の期限から'}）`:''))}${kv('お知らせ',(i.notify||[]).length?esc(i.notify.map(nlabel).join('・')):'なし')}${kv('手続きの場所',esc(i.place))}${kv('持ち物',esc(i.bring))}${kv('URL',u?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`:'')}${kv('メモ',esc(i.memo))}${kv('カレンダー',i.cal?(i.cal.due===i.due?'Googleカレンダーに登録済み':'登録したあとに期限が変わりました。「カレンダーに入れる」から入れ直してください'):'')}</dl>
+    ${(i.history||[]).length?`<h3 style="font-size:15px;margin:0 0 6px">手続きの記録</h3><ul class="hist">${i.history.slice().reverse().map(h=>`<li>${fmt(h.done)}に手続き（期限 ${fmt(h.prevDue)} → ${fmt(h.newDue)}）</li>`).join('')}</ul>`:''}
+    <div class="row" style="margin-top:18px"><button class="btn" type="button" data-act="edit" data-id="${i.id}">直す</button>${i.ended?'':`<button class="btn" type="button" data-act="end" data-id="${i.id}">もう更新しない</button>`}<button class="btn danger" type="button" data-act="del" data-id="${i.id}">削除</button></div>`);
+}
+
+/* 手続きした → 次の期限へ */
+function doneSheet(id){
+  const i=items().find(x=>x.id===id);if(!i)return;
+  const next=d=>i.cycle?addMonths(i.from==='done'?d:i.due,i.cycle):'';
+  const t=today();
+  open('手続きおつかれさまでした',`<form class="f" id="dn">
+    <p style="margin:0">「${esc(i.title)}」（${esc(person(i.personId).name)}）</p>
+    <label><span>手続きした日</span><input type="date" name="done" value="${t}" required></label>
+    <label><span>次の期限 <em>${i.cycle?esc(clabel(i.cycle))+'で計算しました':'くり返さない項目です'}</em></span><input type="date" name="next" value="${next(t)}"></label>
+    <div class="hint"><b>CHECK</b>新しいカードや書類に書いてある期限と同じか、確かめてください。違っていたら直してから保存します。${i.cycle?'':'次の期限がなければ空のまま保存すると「もう更新しない」になります。'}</div>
+    <button class="btn main" type="submit">次の期限にする</button></form>`,()=>{
+    const f=$('#dn');f.done.onchange=()=>{if(f.done.value)f.next.value=next(f.done.value)};
+    f.onsubmit=ev=>{ev.preventDefault();
+      const nx=f.next.value,h={done:f.done.value||t,prevDue:i.due,newDue:nx||i.due};
+      const it={...i,history:[...(i.history||[]),h]};
+      if(nx){it.due=nx}else{it.ended=true}
+      upsert('items',it);persist();close();render();seal(nx?`次の期限は ${fmt(nx)}`:'おつかれさまでした');
+      if(it.cal){if(Cloud.has(Cloud.CAL))Cloud.calRegister(it).then(()=>toast('カレンダーも新しい期限に入れ直しました')).catch(()=>toast('カレンダーの入れ直しは、あとで「カレンダーに入れる」から'));}
+    };
+  });
+}
+function seal(msg){
+  const d=document.createElement('div');d.className='seal';
+  d.innerHTML=`<svg viewBox="-4 -4 108 108" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="a" d="${ARCH}"/><path class="c" d="M34 62l12 12 22-26"/></svg><p>Done</p>`;
+  document.body.appendChild(d);setTimeout(()=>d.remove(),2000);toast(msg);
+}
+
+/* カレンダーに入れる */
+function calDates(i){
+  const out=[],t=today();
+  for(const n of [...new Set(i.notify||[])].sort((a,b)=>b-a)){if(n===0)continue;const d=addDays(i.due,-n);if(d>=t)out.push({date:d,n})}
+  if(i.due>=t)out.push({date:i.due,n:0});
+  return out;
+}
+const evTitle=(i,n)=>n?`${i.title}（${person(i.personId).name}）期限まで${nlabel(n).replace('前','')}`:`【今日が期限】${i.title}（${person(i.personId).name}）`;
+const evDesc=i=>[`期限：${fmt(i.due)}`,i.place&&`場所：${i.place}`,i.bring&&`持ち物：${i.bring}`,safeUrl(i.url)&&`URL：${safeUrl(i.url)}`,`Clartéで見る：${CONFIG.APP_URL}`].filter(Boolean).join('\n');
+const tz=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Tokyo';
+function calSheet(id){
+  const i=items().find(x=>x.id===id);if(!i)return;
+  const ds=calDates(i),tm=set.notifyTime||'09:00';
+  const gLink=d=>{const s=d.date.replace(/-/g,'')+'T'+tm.replace(':','')+'00',[hh,mm]=tm.split(':').map(Number),e=new Date(2000,0,1,hh,mm+30);const en=d.date.replace(/-/g,'')+'T'+pad(e.getHours())+pad(e.getMinutes())+'00';
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(evTitle(i,d.n))+'&dates='+s+'/'+en+'&ctz='+encodeURIComponent(tz())+'&details='+encodeURIComponent(evDesc(i))};
+  const canApi=Cloud.enabled();
+  open('カレンダーに入れる',ds.length?`<p class="note">この日の ${esc(tm)} に予定を入れます（時刻は設定で変えられます）。</p>
+    <ul class="dates">${ds.map(d=>`<li><span>${fmt(d.date)}<small>${d.n?esc(nlabel(d.n))+'のお知らせ':'期限の日'}</small></span><a class="btn sm" href="${esc(gLink(d))}" target="_blank" rel="noopener">1つずつ追加</a></li>`).join('')}</ul>
+    ${canApi?`<div class="hint" style="margin-bottom:12px"><b>RECOMMEND</b>Googleでログインすると、ぜんぶの日を<b style="display:inline;letter-spacing:0;font:inherit;color:inherit">通知付きでまとめて</b>入れられます。期限を更新したときも、カレンダーが自動で入れ直されます。</div>
+    <button class="btn main" type="button" data-act="calApi" data-id="${i.id}" style="width:100%">${i.cal?'Googleカレンダーに入れ直す':'Googleカレンダーにまとめて入れる'}</button>`:''}
+    <div class="row" style="margin-top:10px"><button class="btn" type="button" data-act="ics" data-id="${i.id}" style="flex:1">iPhoneのカレンダー用ファイル（通知付き）</button></div>
+    <p class="note" style="margin-top:12px">「1つずつ追加」は、Googleカレンダーのいつもの通知の設定で知らせます。</p>
+    ${i.cal?`<button class="btn ghost" type="button" data-act="calDel" data-id="${i.id}">Googleカレンダーから消す</button>`:''}`
+    :`<p>これから先のお知らせ日がありません。期限の日を確かめてください。</p>`);
+}
+function ics(i){
+  const tm=(set.notifyTime||'09:00').replace(':',''),now=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  const e=s=>String(s).replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/([,;])/g,'\\$1');
+  const ev=calDates(i).map(d=>{const st=d.date.replace(/-/g,'')+'T'+tm+'00';const [hh,mm]=(set.notifyTime||'09:00').split(':').map(Number);const x=new Date(2000,0,1,hh,mm+30);
+    return ['BEGIN:VEVENT',`UID:${i.id}-${d.date}@clarte`,`DTSTAMP:${now}`,`DTSTART:${st}`,`DTEND:${d.date.replace(/-/g,'')}T${pad(x.getHours())}${pad(x.getMinutes())}00`,`SUMMARY:${e(evTitle(i,d.n))}`,`DESCRIPTION:${e(evDesc(i))}`,'BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${e(evTitle(i,d.n))}`,'TRIGGER:PT0S','END:VALARM','END:VEVENT'].join('\r\n')});
+  const txt=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//TSUKINO LAB//Clarte//JA','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR'].join('\r\n');
+  dl(new Blob([txt],{type:'text/calendar'}),`clarte-${i.title.replace(/[\\/:*?"<>|\s]/g,'')}.ics`);
+}
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+
+/* 設定・家族 */
+function settings(){
+  const ps=people();
+  open('設定・家族',`<form class="f" id="st">
+    <div class="lb"><span>家族 <em>名前と色だけ</em></span><ul class="ppl">${ps.map(p=>`<li data-id="${p.id}"><div class="sw">${COLORS.map(c=>`<label><input type="radio" name="c_${p.id}" value="${c}" ${c===p.color?'checked':''} aria-label="色"><span style="--c:${c}"></span></label>`).join('')}</div><input type="text" value="${esc(p.name)}" aria-label="名前"><button class="btn sm danger" type="button" data-act="delPerson" data-id="${p.id}">消す</button></li>`).join('')||'<li><p class="note">まだいません。</p></li>'}</ul>
+      <div class="row"><input type="text" id="np" placeholder="追加する人の名前（例：母）" style="flex:1"><button class="btn" type="button" data-act="addPerson">追加</button></div></div>
+    <label><span>カレンダーのお知らせの時刻</span><input type="time" name="tm" value="${esc(set.notifyTime||'09:00')}"></label>
+    <div class="lb"><span>画面の明るさ</span><div class="opts">${[['auto','スマホに合わせる'],['light','明るい'],['dark','暗い']].map(([v,l])=>`<label class="opt"><input type="radio" name="theme" value="${v}" ${set.theme===v?'checked':''}><span>${l}</span></label>`).join('')}</div></div>
+    <button class="btn main" type="submit">保存する</button>
+    <details class="box" style="margin-top:6px"><summary>データを消す</summary><div class="in"><p>この端末のデータをすべて消します。Googleドライブに保存したデータは消えません。</p><button class="btn danger" type="button" data-act="wipe">この端末のデータを消す</button></div></details>
+  </form>`,()=>{
+    $('#st').onsubmit=ev=>{ev.preventDefault();const f=ev.target;
+      f.querySelectorAll('.ppl li[data-id]').forEach(li=>{const p=people().find(x=>x.id===li.dataset.id);if(!p)return;const nm=li.querySelector('input[type=text]').value.trim()||p.name;const c=(li.querySelector('input[type=radio]:checked')||{}).value||p.color;if(nm!==p.name||c!==p.color)upsert('people',{...p,name:nm,color:c})});
+      set.notifyTime=f.tm.value||'09:00';set.theme=f.theme.value;saveSet();persist();close();render();toast('保存しました')};
+  });
+}
+
+/* サンプル */
+function sample(){
+  const me={id:'s-me',name:'わたし',color:COLORS[0],sample:true},pa={id:'s-pa',name:'パートナー',color:COLORS[2],sample:true};
+  const t=today(),S=(k,pid,dd,extra={})=>{const p=PRESETS.find(x=>x.key===k);return {id:'s'+uid(),sample:true,preset:k,ic:p.ic,title:p.name,personId:pid,due:addDays(t,dd),cycle:p.m,from:p.from,notify:p.notify,place:p.place,bring:p.bring,url:'',memo:'',history:[],...extra}};
+  [me,pa].forEach(p=>upsert('people',p));
+  [S('passport',me.id,26,{memo:'夏の旅行の前に。写真は駅前の写真機で撮れる'}),S('mycert',me.id,-3),S('shaken',pa.id,52),S('carins',pa.id,71),S('license',me.id,148),S('fireins',me.id,412),S('mycard',pa.id,1650),S('rabies',pa.id,119,{title:'犬の狂犬病予防注射（こむぎ）'})].forEach(i=>upsert('items',i));
+  persist();render();toast('サンプルを入れました。触って試してみてください');
+}
+function clearSample(){data.items.filter(i=>i.sample).forEach(i=>remove('items',i.id));data.people.filter(p=>p.sample&&!items().some(i=>i.personId===p.id)).forEach(p=>remove('people',p.id));if(!people().some(p=>p.id===set.person))set.person='all';saveSet();persist();render();toast('サンプルを消しました')}
+
+/* ===== クリックをまとめて受ける ===== */
+document.addEventListener('click',async ev=>{
+  const b=ev.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act,id=b.dataset.id;
+  if(b.tagName==='A'&&a==='home')ev.preventDefault();
+  switch(a){
+    case 'home':close();scrollTo({top:0,behavior:'smooth'});break;
+    case 'add':pickPreset();break;
+    case 'preset':form({preset:b.dataset.key});break;
+    case 'open':detail(id);break;
+    case 'edit':form(items().find(x=>x.id===id));break;
+    case 'done':doneSheet(id);break;
+    case 'cal':calSheet(id);break;
+    case 'ics':ics(items().find(x=>x.id===id));break;
+    case 'calApi':{const i=items().find(x=>x.id===id);b.disabled=true;b.textContent='入れています…';try{await Cloud.calRegister(i);close();render();toast('Googleカレンダーに通知付きで入れました')}catch(e){b.disabled=false;b.textContent='もう一度ためす';toast(Cloud.why(e))}break}
+    case 'calDel':{const i=items().find(x=>x.id===id);try{await Cloud.calRemove(i);close();render();toast('カレンダーから消しました')}catch(e){toast(Cloud.why(e))}break}
+    case 'end':{const i=items().find(x=>x.id===id);upsert('items',{...i,ended:true});persist();close();render();toast('「もう更新しないもの」に移しました');if(i.cal&&Cloud.has(Cloud.CAL))Cloud.calRemove(items().find(x=>x.id===id)).catch(()=>{});break}
+    case 'unend':{const i=items().find(x=>x.id===id);upsert('items',{...i,ended:false});persist();close();render();break}
+    case 'del':{const i=items().find(x=>x.id===id);if(!confirm(`「${i.title}」を削除しますか？`))break;if(i.cal&&Cloud.has(Cloud.CAL))Cloud.calRemove(i).catch(()=>{});remove('items',id);persist();close();render();toast('削除しました');break}
+    case 'person':set.person=id;saveSet();render();break;
+    case 'jump':document.getElementById(b.dataset.to)?.scrollIntoView({behavior:'smooth'});break;
+    case 'settings':settings();break;
+    case 'addPerson':{const nm=$('#np').value.trim();if(!nm){$('#np').focus();break}upsert('people',{id:uid(),name:nm,color:COLORS[people().length%COLORS.length]});persist();render();settings();break}
+    case 'delPerson':{const n=items().filter(i=>i.personId===id).length;if(n){alert(`この人の期限が${n}件あります。先に期限を消すか、別の人に直してください。`);break}remove('people',id);if(set.person===id)set.person='all';saveSet();persist();render();settings();break}
+    case 'wipe':if(confirm('この端末のデータをすべて消します。よろしいですか？')){data=blank();set.person='all';saveSet();localStorage.removeItem(KEY);close();render();toast('消しました')}break;
+    case 'sample':sample();break;
+    case 'clearSample':clearSample();break;
+    case 'close':close();break;
+    case 'copy':{const t=JSON.stringify(exportData());try{await navigator.clipboard.writeText(t);bmsg('コピーしました。移したい端末で「受け取ったデータを貼り付け」に貼ってください。')}catch(e){$('#pasteBox').value=t;$('#pasteBox').select();bmsg('下の枠に出しました。全部選んでコピーしてください。')}break}
+    case 'download':dl(new Blob([JSON.stringify(exportData(),null,1)],{type:'application/json'}),`clarte-backup-${today()}.json`);bmsg('ファイルを保存しました。');break;
+    case 'merge':mergeText($('#pasteBox').value);break;
+    case 'google':googleSheet();break;
+    case 'login':try{await Cloud.login();close();toast('Googleとつながりました')}catch(e){toast(Cloud.why(e))}break;
+    case 'sync':try{await Cloud.sync(true);toast('同期しました')}catch(e){toast(Cloud.why(e))}break;
+    case 'logout':Cloud.logout();close();toast('ログアウトしました（この端末のデータは残ります）');break;
+  }
+});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList?.contains('it')){e.preventDefault();e.target.click()}});
+$('#sort').onchange=e=>{set.sort=e.target.value;saveSet();render()};
+$('#fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(mergeText);e.target.value=''};
+function bmsg(t){$('#bmsg').textContent=t}
+function exportData(){return {app:'clarte',...data}}
+function mergeData(a,b){
+  const m=(x,y)=>{const r=new Map();for(const o of [...(x||[]),...(y||[])]){const c=r.get(o.id);if(!c||(o.updatedAt||0)>(c.updatedAt||0))r.set(o.id,o)}return [...r.values()]};
+  return {v:1,people:m(a.people,b.people),items:m(a.items,b.items),meta:{...(b.meta||{}),...(a.meta||{}),calendarId:(a.meta||{}).calendarId||(b.meta||{}).calendarId}};
+}
+function mergeText(t){let d;try{d=JSON.parse(t)}catch(e){return bmsg('読み取れませんでした。コピーした文字をそのまま貼ってください。')}
+  if(!d||!Array.isArray(d.items))return bmsg('Clartéのデータではないようです。');
+  const before=items().length;data=mergeData(data,d);persist();render();bmsg(`取り込みました（${items().length-before}件ふえました）。`);$('#pasteBox').value=''}
+let tt;function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),3200)}
+
+/* =====================================================================
+   Google（ログイン・ドライブ保存・カレンダー）
+   ・ログインすると、データを自分のGoogleドライブ（clarte-data.json）に保存します。
+   ・カレンダーは「Clarté 期限」という予定表を作り、その中だけに予定を入れます。
+   ・ここを差しかえれば、ほかの保存先にも変えられるようにまとめています。
+   ===================================================================== */
+const Cloud={
+  DRIVE:'https://www.googleapis.com/auth/drive.file',
+  CAL:'https://www.googleapis.com/auth/calendar.app.created',
+  token:null,exp:0,granted:'',timer:null,busy:false,
+  enabled(){return !!CONFIG.GOOGLE_CLIENT_ID},
+  linked(){return !!set.google},
+  live(){return !!this.token&&Date.now()<this.exp},
+  has(s){return this.live()&&this.granted.split(' ').includes(s)},
+  why(e){const m=String(e&&(e.message||e.type||e.error)||e);if(/popup/.test(m))return 'ログインの画面がブロックされました。もう一度押してください。';if(/access_denied|cancel/.test(m))return 'ログインがキャンセルされました。';if(/auth/.test(m))return 'ログインし直してください。';if(/Failed to fetch|network/i.test(m))return 'つながりませんでした。電波を確かめてください。';return 'うまくいきませんでした（'+m.slice(0,60)+'）'},
+  gis(){return new Promise((res,rej)=>{if(window.google?.accounts?.oauth2)return res();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=res;s.onerror=()=>rej(new Error('network'));document.head.appendChild(s)})},
+  auth(scope){return new Promise((res,rej)=>{
+    if(!window.google?.accounts?.oauth2)return rej(new Error('network'));
+    const c=google.accounts.oauth2.initTokenClient({client_id:CONFIG.GOOGLE_CLIENT_ID,scope,include_granted_scopes:true,
+      hint:set.google?.email||undefined,
+      callback:r=>{if(r.error)return rej(new Error(r.error));this.token=r.access_token;this.exp=Date.now()+((+r.expires_in||3600)-60)*1000;this.granted=r.scope||scope;res(r)},
+      error_callback:e=>rej(new Error(e.type||'popup'))});
+    c.requestAccessToken({prompt:''});
+  })},
+  async api(url,opt={}){
+    const r=await fetch(url,{...opt,headers:{Authorization:'Bearer '+this.token,...(opt.headers||{})}});
+    if(r.status===401){this.token=null;renderCloud();throw new Error('auth')}
+    if(r.status===404||r.status===410){const e=new Error('gone');e.gone=true;throw e}
+    if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,120));
+    return r.status===204?null:r.json();
+  },
+  async login(){
+    await this.gis();await this.auth(this.DRIVE);
+    const u=await this.api('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)');
+    set.google={email:u.user.emailAddress,name:u.user.displayName};saveSet();
+    await this.sync(true);
+  },
+  logout(){try{if(this.token)google.accounts.oauth2.revoke(this.token,()=>{})}catch(e){}this.token=null;set.google=null;set.driveFileId=null;saveSet();renderCloud()},
+  async ensureLive(){if(this.live())return;await this.gis();await this.auth(this.DRIVE)},
+  async findFile(){
+    if(set.driveFileId){try{await this.api(`https://www.googleapis.com/drive/v3/files/${set.driveFileId}?fields=id,trashed`).then(f=>{if(f.trashed)throw Object.assign(new Error('gone'),{gone:true})});return set.driveFileId}catch(e){if(!e.gone)throw e;set.driveFileId=null}}
+    const q=encodeURIComponent(`name='${CONFIG.DRIVE_FILE_NAME}' and trashed=false`);
+    const r=await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`);
+    set.driveFileId=r.files?.[0]?.id||null;saveSet();return set.driveFileId;
+  },
+  async upload(){
+    const body=JSON.stringify(exportData());
+    if(set.driveFileId){await this.api(`https://www.googleapis.com/upload/drive/v3/files/${set.driveFileId}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body});return}
+    const meta={name:CONFIG.DRIVE_FILE_NAME,mimeType:'application/json',description:'Clarté（更新・手続きの期限）のデータ'};
+    const bd='clarte'+uid();
+    const mp=`--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${bd}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${bd}--`;
+    const f=await this.api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+bd},body:mp});
+    set.driveFileId=f.id;saveSet();
+  },
+  async sync(interactive){
+    if(!this.enabled()||!this.linked())return;
+    if(interactive)await this.ensureLive();else if(!this.live())return;
+    this.busy=true;renderCloud();
+    try{
+      const id=await this.findFile();
+      if(id){const r=await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`,{headers:{Authorization:'Bearer '+this.token}});if(r.ok){const remote=await r.json();if(remote&&Array.isArray(remote.items))data=mergeData(data,remote)}}
+      try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}
+      await this.upload();set.pending=false;set.lastSync=Date.now();saveSet();
+    }finally{this.busy=false;render()}
+  },
+  queueSave(){
+    if(!this.enabled()||!this.linked())return;
+    set.pending=true;saveSet();renderCloud();
+    clearTimeout(this.timer);
+    this.timer=setTimeout(()=>{if(this.live())this.upload().then(()=>{set.pending=false;set.lastSync=Date.now();saveSet();renderCloud()}).catch(()=>renderCloud())},1500);
+  },
+  async ensureCal(){
+    if(!this.has(this.CAL)){await this.gis();await this.auth(this.DRIVE+' '+this.CAL);if(!this.has(this.CAL))throw new Error('access_denied')}
+    if(data.meta.calendarId){try{await this.api(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(data.meta.calendarId)}`);return data.meta.calendarId}catch(e){if(!e.gone)throw e}}
+    const c=await this.api('https://www.googleapis.com/calendar/v3/calendars',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({summary:CONFIG.CALENDAR_NAME,description:'Clarté（更新・手続きの期限）が作った予定表です。',timeZone:tz()})});
+    data.meta.calendarId=c.id;persist();return c.id;
+  },
+  async calRemove(i){
+    if(!i?.cal)return;await this.ensureCal();
+    for(const e of i.cal.ids||[]){try{await this.api(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(i.cal.calendarId)}/events/${e}`,{method:'DELETE'})}catch(x){if(!x.gone)throw x}}
+    const cur=items().find(x=>x.id===i.id);if(cur){const n={...cur};delete n.cal;upsert('items',n);persist()}
+  },
+  async calRegister(i){
+    if(!this.enabled())throw new Error('Googleの設定がまだです');
+    if(!this.linked())await this.login();
+    const cid=await this.ensureCal();
+    if(i.cal)await this.calRemove(i);
+    const tm=set.notifyTime||'09:00',[hh,mm]=tm.split(':').map(Number),ids=[];
+    for(const d of calDates(i)){
+      const st=`${d.date}T${pad(hh)}:${pad(mm)}:00`,e=new Date(parse(d.date).setHours(hh,mm+30));
+      const ev={summary:evTitle(i,d.n),description:evDesc(i),start:{dateTime:st,timeZone:tz()},end:{dateTime:`${iso(e)}T${pad(e.getHours())}:${pad(e.getMinutes())}:00`,timeZone:tz()},
+        reminders:{useDefault:false,overrides:[{method:'popup',minutes:0}]},extendedProperties:{private:{clarte:i.id}}};
+      const r=await this.api(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cid)}/events`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ev)});
+      ids.push(r.id);
+    }
+    const cur=items().find(x=>x.id===i.id)||i;upsert('items',{...cur,cal:{calendarId:cid,ids,due:cur.due,at:Date.now()}});persist();
+  }
+};
+const GLOGO='<svg class="gicon" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>';
+function renderCloud(){
+  const g=$('#gbox'),dot=$('#gDot');
+  if(!Cloud.enabled()){g.innerHTML=`${GLOGO}<div class="t"><h3>Googleとつなぐ（準備中）</h3><p>つなぐと、ほかのスマホやパソコンでも同じデータを使えて、カレンダーにも通知付きでまとめて入れられます。</p></div>`;dot.hidden=true;return}
+  if(!Cloud.linked()){g.innerHTML=`${GLOGO}<div class="t"><h3>Googleとつなぐ</h3><p>データを自分のGoogleドライブに保存して、機種変更や家族の端末でも同じ期限を見られます。カレンダーにも通知付きでまとめて入れられます。</p><button class="btn main" type="button" data-act="login">Googleでログイン</button></div>`;dot.hidden=true;return}
+  const st=Cloud.busy?'同期しています…':set.pending?(Cloud.live()?'保存しています…':'まだ保存していない変更があります'):set.lastSync?`同期済み（${new Date(set.lastSync).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}）`:'つながっています';
+  g.innerHTML=`${GLOGO}<div class="t"><h3>Googleドライブに保存中</h3><p>${esc(set.google.email)}<br>${esc(st)}</p><div class="row"><button class="btn sm main" type="button" data-act="sync">${Cloud.live()?'今すぐ同期':'同期する'}</button><button class="btn sm ghost" type="button" data-act="logout">ログアウト</button></div></div>`;
+  dot.hidden=false;dot.classList.toggle('wait',!!set.pending);
+}
+function googleSheet(){
+  if(!Cloud.enabled())return open('Googleとつなぐ',`<p>この機能は準備中です。公開している人がGoogleの設定（README.md）をすると使えるようになります。</p><p class="note">それまでは「バックアップ・引っ越し」でデータを移せます。</p>`);
+  if(!Cloud.linked())return open('Googleとつなぐ',`<p>ログインすると、次のことができます。</p><ul><li>データを自分のGoogleドライブに保存（ほかの端末でも同じデータ）</li><li>Googleカレンダーに通知付きでまとめて登録</li></ul><p class="lock">${svgI('lock')}ドライブでは、このアプリが作ったファイル（clarte-data.json）だけを読み書きします。カレンダーは、このアプリが作った「${esc(CONFIG.CALENDAR_NAME)}」だけを使います。</p><button class="btn main" type="button" data-act="login" style="width:100%">Googleでログイン</button>`);
+  document.getElementById('gbox').scrollIntoView({behavior:'smooth',block:'center'});
+}
+window.addEventListener('online',()=>Cloud.queueSave());
+
+/* はじめに描く */
+render();
+if(Cloud.enabled()&&Cloud.linked())Cloud.gis().catch(()=>{});
+</script>
+</body>
+</html>
