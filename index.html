@@ -28,7 +28,8 @@
    ・APP_URL … 公開したページのURL。カレンダーの予定の説明に入ります。
    ===================================================================== */
 const CONFIG = {
-  GOOGLE_CLIENT_ID: '',
+  GOOGLE_CLIENT_ID: '193002454834-6fa6vnacujeppt41j0tuvpp8qum1hofr.apps.googleusercontent.com',
+  CALENDAR_API: false,                    // Googleの審査が通ったら true にする（カレンダーに通知付きでまとめて登録）
   DRIVE_FILE_NAME: 'clarte-data.json',   // Googleドライブに保存するファイルの名前
   CALENDAR_NAME: 'Clarté 期限',           // Googleカレンダーに作る予定表の名前
   NOTIFY_TIME: '09:00',                   // カレンダーのお知らせの時刻（あとで設定から変えられます）
@@ -328,12 +329,13 @@ dialog.sheet[open]{animation:up .28s ease}
     <div class="in">
       <p><b>使い方</b><br>① 下の「＋ 期限を登録」から、候補を選びます。<br>② 期限の日と、何日前に知らせるかを入れます。<br>③ 近づくと「そろそろの期限」に出ます。カレンダーに入れておくと、スマホに通知が届きます。<br>④ 手続きが済んだら「手続きした」。次の期限が自動で入ります。</p>
       <p><b>番号は入れません</b><br>免許証番号・マイナンバー・パスポート番号・カード番号などは、入れる欄がありません。メモに長い番号を書くと、保存できないようにしています。</p>
-      <p><b>データの置き場所</b><br>ログインしないときは、この端末の中だけ。Googleでログインしたときは、あなたのGoogleドライブの中だけ（ファイル名：clarte-data.json）。作った人のサーバーには送りません。<a href="privacy.html">プライバシーポリシー</a></p>
-      <p><b>期限の目安について</b><br>候補に出る周期や説明は目安です。実際の期限は、カードや書類、届いたお知らせで確かめてください。</p>
+      <p><b>データの置き場所</b><br>ログインしないときは、この端末の中だけ。Googleでログインしたときは、あなたのGoogleドライブの中だけ（ファイル名：clarte-data.json）。作った人のサーバーには送りません。</p>
+      <p><b>期限の目安について</b><br>候補に出る周期や説明は目安です。実際の期限は、カードや書類、届いたお知らせで確かめてください。このアプリを使ったことで起きた損害には、責任を負いかねます。</p>
+      <p><a href="terms.html">利用規約・免責事項</a> ・ <a href="privacy.html">プライバシーポリシー</a></p>
     </div>
   </details>
 
-  <footer><b>Clarté</b><br>A clearer way to manage life.<br>made by TSUKINO LAB</footer>
+  <footer><b>Clarté</b><br>A clearer way to manage life.<br><a href="terms.html">利用規約・免責</a> ・ <a href="privacy.html">プライバシー</a><br>made by TSUKINO LAB</footer>
 </div>
 
 <button class="btn main fab" type="button" data-act="add">＋ 期限を登録</button>
@@ -498,7 +500,7 @@ function render(){
     L.className='lead';
     L.innerHTML=`<span class="en">Welcome to Clarté</span><h1>暮らしの期限を、<br>ひとつに。</h1>
     <ol class="steps"><li><b>1</b>候補から選ぶ</li><li><b>2</b>期限の日を入れる</li><li><b>3</b>近づいたらお知らせ</li></ol>
-    <div class="row"><button class="btn main" type="button" data-act="add">最初の期限を登録</button><button class="btn ghost" type="button" data-act="sample">サンプルで試す</button></div>`;
+    <div class="row"><button class="btn main" type="button" data-act="add">最初の期限を登録</button><button class="btn ghost" type="button" data-act="sample">サンプルで試す</button></div><p class="note" style="margin-top:14px">期限は目安です。正しい期限はカードや書類で確かめてください。使うと<a href="terms.html">利用規約</a>に同意したことになります。</p>`;
   }else if(!act.length){
     L.className='lead';L.innerHTML=`<span class="en">Coming up</span><h1>この人の期限は、<br>まだありません。</h1>`;
   }else{
@@ -678,7 +680,7 @@ function calSheet(id){
   const ds=calDates(i),tm=set.notifyTime||'09:00';
   const gLink=d=>{const s=d.date.replace(/-/g,'')+'T'+tm.replace(':','')+'00',[hh,mm]=tm.split(':').map(Number),e=new Date(2000,0,1,hh,mm+30);const en=d.date.replace(/-/g,'')+'T'+pad(e.getHours())+pad(e.getMinutes())+'00';
     return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(evTitle(i,d.n))+'&dates='+s+'/'+en+'&ctz='+encodeURIComponent(tz())+'&details='+encodeURIComponent(evDesc(i))};
-  const canApi=Cloud.enabled();
+  const canApi=Cloud.enabled()&&CONFIG.CALENDAR_API;
   open('カレンダーに入れる',ds.length?`<p class="note">この日の ${esc(tm)} に予定を入れます（時刻は設定で変えられます）。</p>
     <ul class="dates">${ds.map(d=>`<li><span>${fmt(d.date)}<small>${d.n?esc(nlabel(d.n))+'のお知らせ':'期限の日'}</small></span><a class="btn sm" href="${esc(gLink(d))}" target="_blank" rel="noopener">1つずつ追加</a></li>`).join('')}</ul>
     ${canApi?`<div class="hint" style="margin-bottom:12px"><b>RECOMMEND</b>Googleでログインすると、ぜんぶの日を<b style="display:inline;letter-spacing:0;font:inherit;color:inherit">通知付きでまとめて</b>入れられます。期限を更新したときも、カレンダーが自動で入れ直されます。</div>
@@ -902,14 +904,14 @@ const GLOGO='<svg class="gicon" viewBox="0 0 48 48" aria-hidden="true"><path fil
 function renderCloud(){
   const g=$('#gbox'),dot=$('#gDot');
   if(!Cloud.enabled()){g.innerHTML=`${GLOGO}<div class="t"><h3>Googleとつなぐ（準備中）</h3><p>つなぐと、ほかのスマホやパソコンでも同じデータを使えて、カレンダーにも通知付きでまとめて入れられます。</p></div>`;dot.hidden=true;return}
-  if(!Cloud.linked()){g.innerHTML=`${GLOGO}<div class="t"><h3>Googleとつなぐ</h3><p>データを自分のGoogleドライブに保存して、機種変更や家族の端末でも同じ期限を見られます。カレンダーにも通知付きでまとめて入れられます。</p><button class="btn main" type="button" data-act="login">Googleでログイン</button></div>`;dot.hidden=true;return}
+  if(!Cloud.linked()){g.innerHTML=`${GLOGO}<div class="t"><h3>Googleとつなぐ</h3><p>データを自分のGoogleドライブに保存して、機種変更やほかの端末でも同じ期限を見られます。${CONFIG.CALENDAR_API?'カレンダーにも通知付きでまとめて入れられます。':''}</p><button class="btn main" type="button" data-act="login">Googleでログイン</button></div>`;dot.hidden=true;return}
   const st=Cloud.busy?'同期しています…':set.pending?(Cloud.live()?'保存しています…':'まだ保存していない変更があります'):set.lastSync?`同期済み（${new Date(set.lastSync).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}）`:'つながっています';
   g.innerHTML=`${GLOGO}<div class="t"><h3>Googleドライブに保存中</h3><p>${esc(set.google.email)}<br>${esc(st)}</p><div class="row"><button class="btn sm main" type="button" data-act="sync">${Cloud.live()?'今すぐ同期':'同期する'}</button><button class="btn sm ghost" type="button" data-act="logout">ログアウト</button></div></div>`;
   dot.hidden=false;dot.classList.toggle('wait',!!set.pending);
 }
 function googleSheet(){
   if(!Cloud.enabled())return open('Googleとつなぐ',`<p>この機能は準備中です。公開している人がGoogleの設定（README.md）をすると使えるようになります。</p><p class="note">それまでは「バックアップ・引っ越し」でデータを移せます。</p>`);
-  if(!Cloud.linked())return open('Googleとつなぐ',`<p>ログインすると、次のことができます。</p><ul><li>データを自分のGoogleドライブに保存（ほかの端末でも同じデータ）</li><li>Googleカレンダーに通知付きでまとめて登録</li></ul><p class="lock">${svgI('lock')}ドライブでは、このアプリが作ったファイル（clarte-data.json）だけを読み書きします。カレンダーは、このアプリが作った「${esc(CONFIG.CALENDAR_NAME)}」だけを使います。</p><button class="btn main" type="button" data-act="login" style="width:100%">Googleでログイン</button>`);
+  if(!Cloud.linked())return open('Googleとつなぐ',`<p>ログインすると、次のことができます。</p><ul><li>データを自分のGoogleドライブに保存（ほかの端末でも同じデータ）</li>${CONFIG.CALENDAR_API?'<li>Googleカレンダーに通知付きでまとめて登録</li>':''}</ul><p class="lock">${svgI('lock')}ドライブでは、このアプリが作ったファイル（clarte-data.json）だけを読み書きします。${CONFIG.CALENDAR_API?`カレンダーは、このアプリが作った「${esc(CONFIG.CALENDAR_NAME)}」だけを使います。`:''}</p><button class="btn main" type="button" data-act="login" style="width:100%">Googleでログイン</button>`);
   document.getElementById('gbox').scrollIntoView({behavior:'smooth',block:'center'});
 }
 window.addEventListener('online',()=>Cloud.queueSave());

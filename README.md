@@ -28,6 +28,7 @@
    - アプリ名：Clarté
    - ホームページ：`https://tsukinopoke.github.io/clarte-app/`
    - プライバシーポリシー：`https://tsukinopoke.github.io/clarte-app/privacy.html`
+   - 利用規約：`https://tsukinopoke.github.io/clarte-app/terms.html`
    - 「データアクセス」に次の2つを追加
      - `https://www.googleapis.com/auth/drive.file`
      - `https://www.googleapis.com/auth/calendar.app.created`
@@ -35,6 +36,11 @@
    - 承認済みの JavaScript 生成元：`https://tsukinopoke.github.io`
 5. できた「クライアントID」（`〜.apps.googleusercontent.com`）を、index.html の上のほうの `GOOGLE_CLIENT_ID: ''` の `''` の中に貼る
 6. 公開前のあいだは「対象」→「テストユーザー」に、使う人のGmailを追加しておく
+
+### いまの設定（2026年12月）
+
+- クライアントIDは入れてあります。ログインとドライブ保存は使えます。
+- カレンダーにまとめて登録する機能は `CALENDAR_API: false` で止めています。Googleの審査が通ったら、index.html の `CALENDAR_API` を `true` にして、データアクセスに calendar.app.created を戻してください。
 
 ### Googleの審査について
 
@@ -48,6 +54,7 @@
 | --- | --- |
 | index.html | アプリ本体（1つで完結） |
 | privacy.html | プライバシーポリシー（Googleの審査で使う） |
+| terms.html | 利用規約・免責事項 |
 | manifest.webmanifest | ホーム画面に追加したときの設定 |
 | favicon-32.png | ブラウザのタブ（32×32） |
 | apple-touch-icon.png | iPhoneのホーム画面（180×180） |
